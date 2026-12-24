@@ -1,27 +1,14 @@
-# Energy Consumption Anomaly Detection – TU Dortmund Case Study
+# Energy Consumption Anomaly Detection
 
-## Project Overview
+A time-series anomaly detection project focused on identifying unusual energy consumption patterns in university buildings using deep learning techniques.
 
-This project focuses on **Time Series Anomaly Detection** in energy consumption data collected from buildings at TU Dortmund University. It compares multiple machine learning models to detect point and contextual anomalies in consumption patterns.
+This project was conducted as part of a Data Science case study at TU Dortmund University. It explores different deep learning architectures for detecting anomalies in energy consumption data, with a focus on understanding consumption patterns, preprocessing time-series data, and evaluating anomaly detection models.
 
-## Problem Statement
+The project investigates three approaches:
 
-Energy consumption data is critical for identifying inefficiencies and reducing carbon footprints.  
-Anomalies in such data may indicate:
-
-- Equipment malfunctions
-- Abnormal usage patterns
-- Sensor errors or data quality issues
-
-Accurate anomaly detection helps organizations take **proactive measures to improve operational efficiency and sustainability**.
-
-### Goal:
-
-- Detect anomalies in time series energy consumption data
-- Compare performance of three deep learning models:
-    - **LSTM Autoencoder (LSTM-AE)**
-    - **Temporal Convolutional Autoencoder (TCN-AE)**
-    - **Deep Generative Hierarchical Latent Model (DGHL)**
+- **LSTM Autoencoder (LSTM-AE):** A recurrent neural network architecture that learns normal consumption patterns and identifies anomalies through reconstruction errors.
+- **Temporal Convolutional Autoencoder (TCN-AE):** A convolution-based architecture for learning temporal patterns in energy consumption data.
+- **Deep Generative Model with Hierarchical Latent Factors (DGHL):** A deep generative approach for modelling complex time-series behaviour and detecting anomalies.
 
 ## Models Implemented
 
@@ -73,14 +60,22 @@ Due to privacy concerns, **the dataset is not included in this repository**. The
 - Implemented advanced generative modeling with DGHL, learning hierarchical representations.
 - Team collaboration on large-scale ML pipelines and experimental evaluations.
 
+## My Contributions
+
+My primary contributions to this project included:
+
+- **LSTM Autoencoder Implementation:** Implemented the LSTM Autoencoder model for time-series anomaly detection using reconstruction errors.
+- **Exploratory Data Analysis:** Conducted exploratory analysis to investigate energy consumption patterns, identify trends, and understand the characteristics of the dataset.
+- **Model Evaluation:** Evaluated the anomaly detection model and analysed its performance to assess its effectiveness in identifying unusual consumption patterns.
+
 ## Authors
 
 **TU Dortmund University – Case Study Team**
 
-- Neena Sharon Betti Mol
 - Rahul Poovassery
-- Akash Chandra Baidya
+- Neena Sharon Betti Mol
 - Mridul Varghese Koshy
+- Akash Chandra Baidya
 - Nidhi Patel
 - Ashish Saini
 - Kübra Turum
