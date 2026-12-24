@@ -26,14 +26,14 @@ from anomaly_detection.utils_data import load_buildings
 
 
 # Setting path
-PROJECT_DIR = Path.cwd()
+PROJECT_DIR = Path(__file__).resolve().parent.parent
 exp_id = datetime.now().strftime('%Y%m%d_%H%M')
 model_name = "lstmae"
 building = "OH12"
 Path(PROJECT_DIR, "outputs", rf"{exp_id}_{model_name}_{building}").mkdir(parents=True, exist_ok=True)
 
 # Reading Config file
-with open('src/config.json', 'r', encoding='utf-8') as f:
+with open(PROJECT_DIR / "src" / "config.json", "r", encoding="utf-8") as f:
     config = json.load(f)
 
 if model_name == "lstmae":
@@ -62,29 +62,14 @@ if model_name == "lstmae":
     anomaly_score['logpdf'] = anomaly_score_mlog
     anomaly_score['mahalnobis'] = anomaly_score_mah
 
-    with open(rf"outputs/{exp_id}_{model_name}_{building}/anomaly_score.pkl","wb") as output_file:
+    output_dir = PROJECT_DIR / "outputs" / f"{exp_id}_{model_name}_{building}"
+
+    with open(output_dir / "anomaly_score.pkl", "wb") as output_file:
         pickle.dump(anomaly_score, output_file)
-    with open(rf"outputs/{exp_id}_{model_name}_{building}/pred_details.pkl","wb") as output_file:
+    with open(output_dir / "pred_details.pkl", "wb") as output_file:
         pickle.dump(pred_details, output_file)
 
     lstmae_evaluator(exp_id, model_name, test, building)
-#######################################################################################################
-    # change for latent space -add this part start
-    
-#    latent_s,anomaly_score = exp.predict(test.loc[:, test.columns != 'label'])
-#
-#    tsne=TSNE(n_components=2)
-#    X_tsne=tsne.fit_transform(latent_s)
-#    print(X_tsne.shape)
-#    x=X_tsne[:,0]
-#    y=X_tsne[:,1]
-#    fig,ax=plt.subplots()
-#    scatter=plt.scatter(x,y, c= test['label'],cmap='viridis')
-#    legend=ax.legend(*scatter.legend_elements(),title="Labels")
-#    ax.add_artist(legend)
-#    plt.savefig("my_figure1.png")
-#    plt.show()
-##################################################################################################### 
 
 if model_name == "tcnae":
     #Load train dataset
