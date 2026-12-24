@@ -34,10 +34,39 @@ from anomaly_detection.utils import de_unfold
 from anomaly_detection.plotter import plot_reconstruction_ts, plot_anomaly_scores, plot_reconstruction_occlusion_mask
 
 class LSTMAE_Experiment(Algorithm, PyTorchUtils):
+    """
+    Training and evaluation workflow for the LSTM Autoencoder.
+
+    The experiment trains an LSTM Encoder-Decoder on time-series data
+    and uses reconstruction errors to identify potential anomalies.
+
+    The training workflow also estimates the statistical distribution
+    of reconstruction errors, which is used to calculate additional
+    anomaly scores during inference.
+    """
     def __init__(self,  name: str = 'LSTM-ED', num_epochs: int = 10, batch_size: int = 20, lr: float = 1e-3,
                  hidden_size: int = 5, sequence_length: int = 30, train_gaussian_percentage: float = 0.25,
                  n_layers: tuple = (1, 1), use_bias: tuple = (True, True), dropout: tuple = (0, 0),
                  seed: int = None, gpu: int = None, details=True):
+        """
+        Initialise the LSTM Autoencoder experiment.
+
+        Parameters:
+            name: Name of the experiment.
+            num_epochs: Number of training epochs.
+            batch_size: Number of sequences processed per batch.
+            lr: Learning rate used by the Adam optimiser.
+            hidden_size: Number of hidden units in the LSTM.
+            sequence_length: Number of time steps in each input sequence.
+            train_gaussian_percentage: Fraction of training sequences
+                reserved for estimating the reconstruction error distribution.
+            n_layers: Number of layers in the encoder and decoder.
+            use_bias: Whether bias terms are enabled in the LSTM layers.
+            dropout: Dropout probabilities for the encoder and decoder.
+            seed: Random seed for reproducibility.
+            gpu: GPU device index, if GPU acceleration is used.
+            details: Whether to store additional reconstruction details.
+        """
         Algorithm.__init__(self, __name__, name, seed, details=details)
         PyTorchUtils.__init__(self, seed, gpu)
         self.num_epochs = num_epochs
@@ -60,10 +89,29 @@ class LSTMAE_Experiment(Algorithm, PyTorchUtils):
         self.reconstructed_error = []
 
     def fit(self, X: pd.DataFrame):
+        """
+        Train the LSTM Autoencoder and estimate the reconstruction
+        error distribution.
+
+        The input time series is interpolated to handle missing values
+        and divided into overlapping sequences. A portion of these
+        sequences is reserved for estimating the statistical distribution
+        of reconstruction errors.
+
+        The remaining sequences are used to train the LSTM Autoencoder
+        using reconstruction loss.
+
+        Parameters:
+            X: Training time-series data as a pandas DataFrame.
+        """
         X.interpolate(inplace=True)
         X.bfill(inplace=True)
         data = X.values
+
+        # Create overlapping time-series sequences using a sliding window.
         sequences = [data[i:i + self.sequence_length] for i in range(data.shape[0] - self.sequence_length + 1)]
+        
+        # Randomly split sequences into model-training and error-distribution estimation sets.
         indices = np.random.permutation(len(sequences))
         split_point = int(self.train_gaussian_percentage * len(sequences))
         train_loader = DataLoader(dataset=sequences, batch_size=self.batch_size, drop_last=True,
@@ -71,12 +119,14 @@ class LSTMAE_Experiment(Algorithm, PyTorchUtils):
         train_gaussian_loader = DataLoader(dataset=sequences, batch_size=self.batch_size, drop_last=True,
                                            sampler=SubsetRandomSampler(indices[-split_point:]), pin_memory=True)
 
+        # Initialise the LSTM encoder-decoder using the input feature count and model configuration.
         self.lstmed = LSTMEDModule(X.shape[1], self.hidden_size,
                                    self.n_layers, self.use_bias, self.dropout,
                                    seed=self.seed, gpu=self.gpu)
         self.to_device(self.lstmed)
         optimizer = torch.optim.Adam(self.lstmed.parameters(), lr=self.lr)
 
+        # Train the LSTM autoencoder to reconstruct the input sequences.
         self.lstmed.train()
         for epoch in trange(self.num_epochs):
             logging.debug(f'Epoch {epoch+1}/{self.num_epochs}.')
@@ -90,6 +140,7 @@ class LSTMAE_Experiment(Algorithm, PyTorchUtils):
             #print(f"Epoch {epoch}, Train Loss: {loss.item():.4f}")
             self.epoch_loss[epoch] = loss.item()
 
+        # Evaluate reconstruction errors on the reserved sequences to estimate normal error behaviour.
         self.lstmed.eval()
         error_vectors = []
         for ts_batch in train_gaussian_loader:
@@ -105,7 +156,7 @@ class LSTMAE_Experiment(Algorithm, PyTorchUtils):
         print(np.shape(error_vectors))
 
         
-
+        # Estimate the mean and covariance of reconstruction errors for statistical anomaly scoring.
         self.mean = np.mean(error_vectors, axis=0)
         self.cov = np.cov(error_vectors, rowvar=False)
 
@@ -120,13 +171,37 @@ class LSTMAE_Experiment(Algorithm, PyTorchUtils):
 
 
     def predict(self, X: pd.DataFrame):
+        """
+        Generate anomaly scores for unseen time-series data.
+
+        The trained LSTM Autoencoder reconstructs overlapping sequences.
+        Reconstruction errors are calculated and used to derive multiple
+        anomaly scores, including mean error, maximum error, negative
+        log-likelihood and Mahalanobis distance.
+
+        Scores from overlapping sequences are aggregated to obtain
+        an anomaly score for each original time step.
+
+        Parameters:
+            X: Test time-series data as a pandas DataFrame.
+
+        Returns:
+            Mean reconstruction error scores.
+            Maximum reconstruction error scores.
+            Negative log-likelihood scores.
+            Mahalanobis distance scores.
+        """
         X.interpolate(inplace=True)
         X.bfill(inplace=True)
         data = X.values
+
+        # Convert the input data into overlapping sequences for model inference.
         sequences = [data[i:i + self.sequence_length] for i in range(data.shape[0] - self.sequence_length + 1)]
         data_loader = DataLoader(dataset=sequences, batch_size=self.batch_size, shuffle=False, drop_last=False)
 
         self.lstmed.eval()
+
+        # Construct a multivariate Gaussian distribution from training reconstruction errors.
         mvnormal = multivariate_normal(self.mean, self.cov, allow_singular=True)
         scores_max = []
         scores_mean = []
@@ -140,11 +215,15 @@ class LSTMAE_Experiment(Algorithm, PyTorchUtils):
             #output,latent_space = self.lstmed(self.to_var(ts))  #change for latent space - add this variable latent space
             error = nn.L1Loss(reduce=False)(output, self.to_var(ts.float()))
             
+            # Calculate the difference between observed reconstruction errors and their training mean.
             diff = (error.view(-1, X.shape[1]).data.cpu().numpy() - self.mean)
             
+            # Calculate negative log-likelihood scores; higher values indicate less typical reconstruction errors.
             score_mlog = -mvnormal.logpdf(error.view(-1, X.shape[1]).data.cpu().numpy())
             score_max = torch.max(error.view(-1, X.shape[1]).data.cpu(), 1).values
             score_mean = torch.mean(error.view(-1, X.shape[1]).data.cpu(),1)
+            
+            # Calculate Mahalanobis distance to measure how far reconstruction errors are from the estimated distribution.
             score_mahalnobis = np.apply_along_axis(lambda x: 
                     np.matmul(np.matmul(x, np.linalg.inv(self.cov)), x.T) ,1 , diff)
             score_mahalnobis = np.sqrt(score_mahalnobis)
@@ -167,6 +246,7 @@ class LSTMAE_Experiment(Algorithm, PyTorchUtils):
         scores_mahalnobis = np.concatenate(scores_mahalnobis)
         #print('Score', np.shape(scores))
 
+        # Aggregate scores from overlapping sequences so that each timestamp receives a combined score.
         lattice_mean = np.full((self.sequence_length, data.shape[0]), np.nan)
         
         for i, score in enumerate(scores_mean):
@@ -194,6 +274,7 @@ class LSTMAE_Experiment(Algorithm, PyTorchUtils):
         
         scores_mahalnobis = np.nanmean(lattice_mahal, axis=0)
         
+        # Store averaged reconstructions and reconstruction errors for further evaluation and visualisation.
         if self.details:
             outputs = np.concatenate(outputs)
             lattice = np.full((self.sequence_length, X.shape[0], X.shape[1]), np.nan)

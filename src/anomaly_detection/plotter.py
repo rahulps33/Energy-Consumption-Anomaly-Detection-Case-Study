@@ -7,25 +7,37 @@ pd.options.plotting.backend = "plotly"
 
 
 def lstmae_plotter(model_details, test, exp_id, model_name, building):
+    """
+    Visualise LSTM Autoencoder reconstruction results.
 
-  test_check = test.loc[:, test.columns != 'label']
-  test_check.drop(columns=['anomaly_score', 'std_anomaly_score'], inplace = True)
-  reconstructed_op = pd.DataFrame(model_details['prediction_details']['reconstructions_mean'].T, index=test_check.index, columns=test_check.columns)
-  reconstructed_error = pd.DataFrame(model_details['prediction_details']['errors_mean'].T, index=test_check.index, columns=test_check.columns)
-  
-  # Reconstruction of features per day
-  reconstructed_op = reconstructed_op.resample("D").max()
-  reconstructed_error = reconstructed_error.resample("D").max()
-  test_check = test_check.resample("D").max()
+    Compares original feature values with reconstructed outputs
+    and reconstruction errors, generating daily plots for each feature.
+    """
+    # Separate input features from the ground-truth anomaly labels.
+    test_check = test.loc[:, test.columns != 'label'].copy()
+    test_check.drop(columns=['anomaly_score', 'std_anomaly_score'], inplace = True)
+    
+    # Extract the average reconstructed values and reconstruction errors for each feature.
+    reconstructed_op = pd.DataFrame(model_details['prediction_details']['reconstructions_mean'].T, index=test_check.index, columns=test_check.columns)
+    reconstructed_error = pd.DataFrame(model_details['prediction_details']['errors_mean'].T, index=test_check.index, columns=test_check.columns)
+    
+    # Reconstruction of features per day  
+    # Aggregate original values, reconstructed outputs and errors using daily maximum values.  
+    reconstructed_op = reconstructed_op.resample("D").max()
+    reconstructed_error = reconstructed_error.resample("D").max()
+    test_check = test_check.resample("D").max()
 
-  for col in test_check.columns:
-    fig = make_subplots(rows=3, cols=1, subplot_titles=(col,  'Reconstructed Output', 'Reconstructed Error'))
-    fig.append_trace(go.Scatter(x=test_check.index, y=test_check[col], name=col), row=1, col=1)
-    fig.append_trace(go.Scatter(x=test_check.index, y=reconstructed_op[col], name='Reconstructed Output'), row=2, col=1)
-    fig.append_trace(go.Scatter(x=test_check.index, y=reconstructed_error[col], name='Reconstructed Error'), row=3, col=1)
-    fig.update_layout(title=f'Reconstruction of {col}')
-    #fig.show()
-    fig.write_image(f"outputs/{exp_id}_{model_name}_{building}/Reconstructed Figures/Reconstruction of {col}.pdf")
+    # Generate a separate comparison plot for each input feature.
+    for col in test_check.columns:
+        # Create three panels to compare actual values, reconstructed values and reconstruction errors.
+        fig = make_subplots(rows=3, cols=1, subplot_titles=(col,  'Reconstructed Output', 'Reconstructed Error'))
+        fig.append_trace(go.Scatter(x=test_check.index, y=test_check[col], name=col), row=1, col=1)
+        fig.append_trace(go.Scatter(x=test_check.index, y=reconstructed_op[col], name='Reconstructed Output'), row=2, col=1)
+        fig.append_trace(go.Scatter(x=test_check.index, y=reconstructed_error[col], name='Reconstructed Error'), row=3, col=1)
+        fig.update_layout(title=f'Reconstruction of {col}')
+        #fig.show()
+        # Save the feature-wise reconstruction comparison as a PDF.
+        fig.write_image(f"outputs/{exp_id}_{model_name}_{building}/Reconstructed Figures/Reconstruction of {col}.pdf")
 
 def tcnae_plotter(model_details, exp_id, model_name,build):
     

@@ -5,7 +5,6 @@ import glob
 import os
 import argparse
 import time
-import pandas as pd
 from pathlib import Path
 from datetime import datetime
 from keras import backend as K
@@ -36,39 +35,60 @@ Path(PROJECT_DIR, "outputs", rf"{exp_id}_{model_name}_{building}").mkdir(parents
 with open(PROJECT_DIR / "src" / "config.json", "r", encoding="utf-8") as f:
     config = json.load(f)
 
+# --------------------------------------------------
+# LSTM Autoencoder: Training and Anomaly Detection
+# --------------------------------------------------
+
 if model_name == "lstmae":
 
+    # Load training and testing datasets for the selected building
     train_path = PROJECT_DIR / "datasets" /  "train" / "OH12.parquet"
     test_path = PROJECT_DIR / "datasets" /  "test" / "OH12.parquet"
     train, test = prep.lstm_get_data(train_path, test_path)
     
+    # Initialise dictionaries to store prediction details and anomaly scores
     pred_details = {}
     anomaly_score = {}
+
+    # Initialise the LSTM encoder-decoder architecture
+    # The number of input features is determined by the training dataset
     model = LSTMEDModule(n_features = train.shape[1], hidden_size= config['lstmae']['params']['hidden_size'],
               n_layers= (config['lstmae']['params']['n_layer_encoder'], config['lstmae']['params']['n_layer_decoder']),
               seed = config['lstmae']['params']['seed'], gpu = config['lstmae']['params']['gpu'])
+    
+    # Configure the training experiment using parameters from config.json
     exp = LSTMAE_Experiment(model, sequence_length = config['lstmae']['params']['sequence_length'],
               num_epochs = config['lstmae']['params']['num_epochs'], hidden_size= config['lstmae']['params']['hidden_size'], 
               batch_size = config['lstmae']['params']['batch_size'], gpu = config['lstmae']['params']['gpu'],
               n_layers= (config['lstmae']['params']['n_layer_encoder'], config['lstmae']['params']['n_layer_decoder']))
 
+    # Train the model on normal training data
     exp.fit(train)
+
+    # Generate anomaly scores for the test data.
+    # The label column is excluded from model input.
     anomaly_score_mean, anomaly_score_max, anomaly_score_mlog, anomaly_score_mah = exp.predict(test.loc[:, test.columns != 'label'])
 
+    # Store training loss and prediction details
     pred_details['epoch_loss'] = exp.epoch_loss
     pred_details['prediction_details'] = exp.prediction_details
+
+    # Store the different anomaly score outputs
     anomaly_score['mean'] = anomaly_score_mean
     anomaly_score['max'] = anomaly_score_max
     anomaly_score['logpdf'] = anomaly_score_mlog
     anomaly_score['mahalnobis'] = anomaly_score_mah
 
+    # Create the experiment-specific output directory
     output_dir = PROJECT_DIR / "outputs" / f"{exp_id}_{model_name}_{building}"
 
+    # Save anomaly scores and prediction details for later analysis
     with open(output_dir / "anomaly_score.pkl", "wb") as output_file:
         pickle.dump(anomaly_score, output_file)
     with open(output_dir / "pred_details.pkl", "wb") as output_file:
         pickle.dump(pred_details, output_file)
 
+    # Evaluate model performance and generate evaluation visualisations
     lstmae_evaluator(exp_id, model_name, test, building)
 
 if model_name == "tcnae":

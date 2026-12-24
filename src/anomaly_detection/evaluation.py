@@ -33,40 +33,51 @@ BUILDINGS = ['OH12','OH14','Chemie','Großtagespflege','Kita_hokida', 'EF42','EF
 PROJECT_DIR = Path.cwd()
 
 def lstmae_evaluator(exp_id, model_name, test_data, building):
+    """
+    Evaluate LSTM Autoencoder anomaly scores against the ground-truth labels.
 
-  test = test_data
-  Path(PROJECT_DIR, "outputs", rf"{exp_id}_{model_name}_{building}", "Evaluation").mkdir(parents=True, exist_ok=True)
-  Path(PROJECT_DIR, "outputs", rf"{exp_id}_{model_name}_{building}", "Reconstructed Figures").mkdir(parents=True, exist_ok=True)
-  
-  with open(rf"outputs/{exp_id}_{model_name}_{building}/anomaly_score.pkl","rb") as op:
-      X_test_pred = pickle.load(op)
-  with open(rf"outputs/{exp_id}_{model_name}_{building}/pred_details.pkl","rb") as op:
-      model_details = pickle.load(op) 
-
-  # plot for epoch vs loss
-  lists = sorted(model_details['epoch_loss'].items())
-  x, y = zip(*lists)
-  fig = go.Figure()
-  fig.add_trace(go.Scatter(x=x, y=y, name='Epoch vs Loss'))
-  fig.update_layout(title="Epoch vs Loss", xaxis_title="No. of Epochs", yaxis_title="MSE Loss")
-  #fig.show()
-  fig.write_image(f"outputs/{exp_id}_{model_name}_{building}/Evaluation/Epoch vs Loss.pdf")
-
+    Generates evaluation visualisations, including training loss, ROC curves,
+    classification reports, confusion matrices and anomaly predictions.
+    """
+    test = test_data
+    Path(PROJECT_DIR, "outputs", rf"{exp_id}_{model_name}_{building}", "Evaluation").mkdir(parents=True, exist_ok=True)
+    Path(PROJECT_DIR, "outputs", rf"{exp_id}_{model_name}_{building}", "Reconstructed Figures").mkdir(parents=True, exist_ok=True)
     
-  for key,values in X_test_pred.items():
+    # Load anomaly scores and prediction details saved during model inference.
+    with open(rf"outputs/{exp_id}_{model_name}_{building}/anomaly_score.pkl","rb") as op:
+        X_test_pred = pickle.load(op)
+    with open(rf"outputs/{exp_id}_{model_name}_{building}/pred_details.pkl","rb") as op:
+        model_details = pickle.load(op) 
 
-    scaler = MinMaxScaler()
-    test['anomaly_score'] =  values
-    test['std_anomaly_score'] = scaler.fit_transform(test[['anomaly_score']])
-    # threshold = np.percentile(test['std_anomaly_score'], 90)
-    # test['anomaly'] = np.where(test['std_anomaly_score'] >= threshold , 1, 0)
+    # plot for epoch vs loss
+    # Retrieve the recorded training loss values for visualising training progress.
+    lists = sorted(model_details['epoch_loss'].items())
+    x, y = zip(*lists)
+    fig = go.Figure()
+    fig.add_trace(go.Scatter(x=x, y=y, name='Epoch vs Loss'))
+    fig.update_layout(title="Epoch vs Loss", xaxis_title="No. of Epochs", yaxis_title="MSE Loss")
+    #fig.show()
+    fig.write_image(f"outputs/{exp_id}_{model_name}_{building}/Evaluation/Epoch vs Loss.pdf")
 
-    # Resample test data by day
-    test_per_day = test.resample("D").max()
-    threshold = np.percentile(test_per_day['std_anomaly_score'], 90)
-    test_per_day['anomaly'] = np.where(test_per_day['std_anomaly_score'] >= threshold , 1, 0)
+        
+    for key,values in X_test_pred.items():
+        # Normalise anomaly scores to a common 0–1 scale for evaluation.
+        scaler = MinMaxScaler()
+        test['anomaly_score'] =  values
+        test['std_anomaly_score'] = scaler.fit_transform(test[['anomaly_score']])
+        # threshold = np.percentile(test['std_anomaly_score'], 90)
+        # test['anomaly'] = np.where(test['std_anomaly_score'] >= threshold , 1, 0)
+
+        # Resample test data by day
+        # Aggregate measurements and anomaly scores into daily maximum values.
+        test_per_day = test.resample("D").max()
+
+        # Use the 90th percentile of daily anomaly scores as the classification threshold.
+        threshold = np.percentile(test_per_day['std_anomaly_score'], 90)
+        test_per_day['anomaly'] = np.where(test_per_day['std_anomaly_score'] >= threshold , 1, 0)
     
     # Plot for ROC curve
+    # Evaluate the ability of continuous anomaly scores to distinguish normal and anomalous days.
     fpr, tpr, thresholds = roc_curve(test_per_day['label'], test_per_day['std_anomaly_score'])
     fig = px.area( x=fpr, y=tpr,
         title=f'ROC Curve with Scoring function : {key} <br> (AUC={auc(fpr, tpr):.4f})',
@@ -82,6 +93,8 @@ def lstmae_evaluator(exp_id, model_name, test_data, building):
 
     # Plot for F1 Score
     target_names = ['Normal', 'Anomaly']
+
+    # Calculate precision, recall and F1-score for normal and anomalous classes.
     report = classification_report(test_per_day['label'], test_per_day['anomaly'], target_names = target_names, output_dict=True)
     df = pd.DataFrame(report)[['Normal','Anomaly']].transpose()
 
@@ -95,6 +108,7 @@ def lstmae_evaluator(exp_id, model_name, test_data, building):
     fig.write_image(f"outputs/{exp_id}_{model_name}_{building}/Evaluation/Classification Report with Scoring function :{key}.pdf")
 
     # Ploting confusion matrix
+    # Compare actual and predicted labels using a confusion matrix.
     confusion_matrix = metrics.confusion_matrix(test_per_day['label'], test_per_day['anomaly'])
     cm_display = metrics.ConfusionMatrixDisplay(confusion_matrix = confusion_matrix, display_labels = ['Normal', 'Anomaly'])
     cm_display.plot()
@@ -109,6 +123,7 @@ def lstmae_evaluator(exp_id, model_name, test_data, building):
     #fig.show()
     fig.write_image(f"outputs/{exp_id}_{model_name}_{building}/Evaluation/True Label vs Predicted Anomal with Scoring function :{key}.pdf")
 
+    # Generate visualisations comparing original observations with reconstructed values.
     lstmae_plotter(model_details, test, exp_id, model_name, building)
 
 
