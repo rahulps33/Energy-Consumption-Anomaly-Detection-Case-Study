@@ -1,0 +1,14 @@
+numpy
+pandas
+scipy
+scikit-learn
+matplotlib
+plotly
+pyarrow
+torch
+torchvision
+tensorflow
+keras
+keras-tcn
+tqdm
+ipython

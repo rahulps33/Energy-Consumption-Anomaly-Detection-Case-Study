@@ -31,12 +31,20 @@ The project investigates three approaches:
 - **Anomaly Detection:** High reconstruction error indicates anomalies
 - **Reference:** Challu et al. (2022)
 
+## Technology Stack
+
+- **Programming Language:** Python
+- **Deep Learning:** PyTorch, TensorFlow, Keras
+- **Data Processing:** Pandas, NumPy, SciPy
+- **Visualisation:** Matplotlib, Plotly
+- **Machine Learning:** Scikit-learn
+- **Data Storage:** Parquet, PyArrow
+
 ## Dataset
 
 **Data Source:** TU Dortmund University – 10 campus buildings
 
-**Note:**  
-Due to privacy concerns, **the dataset is not included in this repository**. The code is designed to work with similar time series datasets containing energy consumption data.
+**Note:** The original energy consumption dataset was provided by TU Dortmund University for academic analysis. Due to confidentiality restrictions, it cannot be redistributed and is therefore not included in this repository. A synthetic dataset is provided for demonstration purposes.
 
 ## Visualizations
 
@@ -65,8 +73,8 @@ Due to privacy concerns, **the dataset is not included in this repository**. The
 My primary contributions to this project included:
 
 - **LSTM Autoencoder Implementation:** Implemented the LSTM Autoencoder model for time-series anomaly detection using reconstruction errors.
-- **Exploratory Data Analysis:** Conducted exploratory analysis to investigate energy consumption patterns, identify trends, and understand the characteristics of the dataset.
-- **Model Evaluation:** Evaluated the anomaly detection model and analysed its performance to assess its effectiveness in identifying unusual consumption patterns.
+- **Exploratory Data Analysis:** Conducted exploratory analysis to investigate energy consumption patterns, identify trends, missing values and relationships between sensor measurements.
+- **Model Evaluation:** Evaluated anomaly detection performance using reconstruction-based anomaly scores and classification metrics.
 
 ## Authors
 
